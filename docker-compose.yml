@@ -1,0 +1,69 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mq-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: cache_demo
+    ports:
+      - "5432:5432"
+    volumes:
+      - mq-pgdata:/var/lib/postgresql/data
+      - ../go-redis-cache-api/init.sql:/docker-entrypoint-initdb.d/init.sql
+    profiles:
+      - full
+
+  redis:
+    image: redis:7-alpine
+    container_name: mq-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --save "" --appendonly no
+    profiles:
+      - full
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    container_name: mq-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    volumes:
+      - mq-rabbitmq-data:/var/lib/rabbitmq
+
+  publisher:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: publisher
+    container_name: mq-publisher
+    ports:
+      - "8081:8081"
+    environment:
+      SERVER_PORT: "8081"
+      RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/"
+    depends_on:
+      - rabbitmq
+    restart: unless-stopped
+
+  consumer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: consumer
+    container_name: mq-consumer
+    environment:
+      RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/"
+    depends_on:
+      - rabbitmq
+    restart: unless-stopped
+
+volumes:
+  mq-pgdata:
+  mq-rabbitmq-data:
